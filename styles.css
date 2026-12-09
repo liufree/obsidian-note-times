@@ -1,0 +1,154 @@
+/* Note Times（笔记时间）样式 */
+
+.note-times-statusbar {
+	color: var(--text-muted);
+	font-size: 0.85em;
+	cursor: pointer;
+	user-select: none;
+	white-space: nowrap;
+}
+
+.note-times-statusbar:hover {
+	color: var(--text-normal);
+}
+
+/* ── 右侧边栏「笔记时间」面板 ── */
+
+.note-times-panel {
+	padding: 8px;
+}
+
+.note-times-panel-title {
+	font-size: var(--font-ui-small);
+	font-weight: var(--font-semibold);
+	color: var(--text-muted);
+	margin-bottom: 8px;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+}
+
+.note-times-row {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 12px;
+	padding: 5px 8px;
+	border-radius: var(--radius-s);
+	margin-bottom: 2px;
+}
+
+.note-times-row:hover {
+	background: var(--background-modifier-hover);
+}
+
+.note-times-key {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-shrink: 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.note-times-icon {
+	display: none;
+}
+
+.note-times-value {
+	text-align: right;
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+
+.note-times-empty {
+	color: var(--text-faint);
+	font-size: var(--font-ui-small);
+	padding: 8px;
+}
+
+/* ── 笔记内展示（属性上方新栏 / 注入属性面板）── */
+
+.note-times-inline {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	padding: 6px 10px;
+	margin: 8px 0;
+	box-sizing: border-box;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+/* 时间栏跟随「限制行宽」（Readable line length）：与正文保持同一最大宽度并居中；
+   关闭该设置时（无 is-readable-line-width）自动恢复全宽。
+   加与属性块（.metadata-container）相同的 translateX 微调，保证编辑/阅读两视图
+   时间栏与属性/正文的水平位置一致。 */
+.markdown-source-view.mod-cm6.is-readable-line-width .note-times-inline,
+.markdown-preview-view.is-readable-line-width .note-times-inline {
+	width: 100%;
+	max-width: var(--file-line-width);
+	margin-left: auto;
+	margin-right: auto;
+	transform: translateX(
+		calc(var(--size-4-1) * -1 * var(--direction))
+	);
+}
+
+.note-times-inline-item {
+	white-space: nowrap;
+	margin-right: 16px;
+	margin-bottom: 4px;
+}
+
+.note-times-inline-item:last-child {
+	margin-right: 0;
+}
+
+.note-times-inline-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 2px 0;
+}
+
+.note-times-inline-row-key {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	flex-shrink: 0;
+}
+
+.note-times-inline-row-value {
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+/* ── 编辑视图（实时预览/源码）顶部时间栏 ── */
+
+.note-times-editor-widget {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	padding: 6px 12px;
+	margin: 4px 0 8px;
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.note-times-editor-item {
+	white-space: nowrap;
+	margin-right: 16px;
+	margin-bottom: 4px;
+}
+
+.note-times-editor-item:last-child {
+	margin-right: 0;
+}
