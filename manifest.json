@@ -1,9 +1,9 @@
 {
 	"id": "note-times",
-	"name": "Note Times（笔记时间）",
+	"name": "Note Times",
 	"version": "1.3.14",
 	"minAppVersion": "1.0.0",
-	"description": "在笔记内（阅读模式属性上方/属性面板内、编辑视图顶部）、右侧边栏与状态栏展示当前笔记的创建时间与编辑时间（只读，不修改笔记），并可一键将时间写入 Frontmatter。",
+	"description": "Show the active note's creation and modification times inline (above properties, in the properties panel, or at the top of the editing view), in the right sidebar, and in the status bar. Read-only display with a one-click command to write times to frontmatter.",
 	"author": "Ultimate",
 	"isDesktopOnly": false
 }

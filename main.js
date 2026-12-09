@@ -1,14 +1,15 @@
 /**
- * Note Times（笔记时间）
+ * Note Times
  *
- * 在 Obsidian 状态栏显示当前笔记的创建时间与编辑时间，
- * 并提供命令：
- *   1. 将创建/编辑时间写入笔记 Frontmatter（created / modified）
- *   2. 复制当前笔记的创建/编辑时间到剪贴板
+ * Shows the creation and modification times of the active note in the
+ * Obsidian status bar and provides commands to:
+ *   1. Write creation/modification times to note frontmatter
+ *      (created / modified by default)
+ *   2. Copy the active note's creation/modification times to the clipboard
  *
- * 时间来源优先级：
- *   1. 笔记 Frontmatter 中的 created / modified 字段（可配置字段名）
- *   2. 文件系统 stat（ctime = 创建时间，mtime = 编辑时间）
+ * Time source priority:
+ *   1. created / modified fields in note frontmatter (key names configurable)
+ *   2. File system stat (ctime = creation time, mtime = modification time)
  */
 
 const {
@@ -23,25 +24,26 @@ const {
 
 const DEFAULT_SETTINGS = {
 	showInStatusBar: true,
-	statusBarTemplate: "创建 {{created}} · 编辑 {{modified}}",
+	statusBarTemplate: "Created {{created}} · Modified {{modified}}",
 	dateFormat: "YYYY-MM-DD HH:mm",
 	useFrontmatter: true,
 	frontmatterCreatedKey: "created",
 	frontmatterModifiedKey: "modified",
 	autoOpenPanel: true,
-	// 笔记内展示方式：off（关闭）/ above（属性上方新栏）/ inside（注入属性面板）
+	// Inline display mode: off, above (bar above properties), or inside
+	// (inject read-only rows into the properties panel).
 	inlineDisplay: "above",
-	// 注入属性面板时，是否额外显示一行 mtime（文件系统修改时间），默认关闭
+	// When using "inside" mode, also show the file-system mtime row. Default off.
 	showMtimeRow: false,
 };
 
-/** 右侧边栏「笔记时间」面板的视图类型 */
+/** View type for the "Note Times" side panel. */
 const VIEW_TYPE_NOTE_TIMES = "note-times-panel";
 
 /**
- * 解析日期值：支持 Date、数字时间戳（秒/毫秒）、字符串时间戳、
- * 符合 dateFormat 的字符串、以及任意可被 Date 解析的字符串。
- * 解析失败返回 null。
+ * Parse a date value. Supports Date objects, numeric timestamps (seconds or
+ * milliseconds), timestamp strings, strings matching dateFormat, and strings
+ * that the native Date parser can understand. Returns null when parsing fails.
  */
 function parseDate(value, dateFormat) {
 	if (value == null || value === "") return null;
@@ -55,17 +57,17 @@ function parseDate(value, dateFormat) {
 	const str = String(value).trim();
 	if (!str) return null;
 
-	// 纯数字时间戳字符串（10 位秒 / 13 位毫秒）
+	// Numeric timestamp string: 10 digits = seconds, 13 digits = milliseconds.
 	if (/^\d{10,13}$/.test(str)) {
 		const t = Number(str);
 		return new Date(t > 100000000000 ? t : t * 1000);
 	}
 
-	// 先按配置的日期格式解析
+	// Parse using the configured date format first.
 	const byFormat = moment(str, dateFormat);
 	if (byFormat.isValid()) return byFormat.toDate();
 
-	// 再尝试自动识别
+	// Fall back to automatic date parsing.
 	const auto = moment(str);
 	if (auto.isValid()) return auto.toDate();
 
@@ -77,26 +79,28 @@ class NoteTimesPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 
-		// 右侧边栏「笔记时间」面板（只读展示，不修改笔记内容）
+		// Read-only "Note Times" side panel; never modifies note content.
 		this.registerView(
 			VIEW_TYPE_NOTE_TIMES,
 			(leaf) => new NoteTimesView(leaf, this)
 		);
 
-		// 侧边栏图标 + 命令：打开面板
-		this.addRibbonIcon("clock", "打开笔记时间面板", () => this.activateView());
+		// Ribbon icon and command: open the side panel.
+		this.addRibbonIcon("clock", "Open Note Times panel", () =>
+			this.activateView()
+		);
 		this.addCommand({
 			id: "open-note-times-panel",
-			name: "打开笔记时间面板",
+			name: "Open Note Times panel",
 			callback: () => this.activateView(),
 		});
 
-		// 状态栏元素（点击可复制时间信息）
+		// Status bar element; clicking copies the current time information.
 		this.statusBarEl = this.addStatusBarItem();
 		this.statusBarEl.addClass("note-times-statusbar");
 		this.statusBarEl.addEventListener("click", () => this.copyTimes());
 
-		// 活动笔记切换 / 文件内容变化时刷新状态栏
+		// Refresh the status bar when the active note or file content changes.
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", () => {
 				this.updateStatusBar();
@@ -126,29 +130,30 @@ class NoteTimesPlugin extends Plugin {
 			})
 		);
 
-		// 兜底同步：处理阅读/编辑模式切换等场景（幂等，状态正确时零 DOM 变更）
+		// Fallback synchronization for reading/editing mode switches. This is
+		// idempotent and performs zero DOM changes when state is already correct.
 		this.inlineTimer = this.registerInterval(
 			window.setInterval(() => this.safeSyncInline(), 2000)
 		);
 
-		// 命令：写入 Frontmatter
+		// Command: write times to frontmatter.
 		this.addCommand({
 			id: "write-times-to-frontmatter",
-			name: "将创建/编辑时间写入 Frontmatter",
+			name: "Write creation/modification time to frontmatter",
 			callback: () => this.writeTimesToFrontmatter(),
 		});
 
-		// 命令：复制时间信息
+		// Command: copy time information.
 		this.addCommand({
 			id: "copy-note-times",
-			name: "复制当前笔记的创建/编辑时间",
+			name: "Copy active note creation/modification time",
 			callback: () => this.copyTimes(),
 		});
 
 		this.addSettingTab(new NoteTimesSettingTab(this.app, this));
 		this.updateStatusBar();
 
-		// 启动后自动打开面板（可在设置中关闭）
+		// Automatically open the panel after startup (can be disabled in settings).
 		this.app.workspace.onLayoutReady(() => {
 			if (this.settings.autoOpenPanel) this.activateView();
 		});
@@ -173,29 +178,31 @@ class NoteTimesPlugin extends Plugin {
 		this.safeSyncInline();
 	}
 
-	/** 带容错地刷新笔记内展示 */
+	/** Safely refresh inline display, ignoring unexpected DOM failures. */
 	safeSyncInline() {
 		try {
 			this.syncInlineDisplay();
 		} catch (e) {
-			console.warn("[Note Times] 笔记内展示刷新失败", e);
+			console.warn("[Note Times] Failed to refresh inline display", e);
 		}
 	}
 
 	/**
-	 * 在当前笔记内展示创建/编辑时间（实验性，基于 Obsidian 属性面板 DOM）：
-	 * - above：在属性面板上方插入一个「笔记时间」栏
-	 * - inside：直接向属性面板内注入两行只读属性
-	 * - 仅阅读模式注入（编辑/实时预览与编辑器 DOM 冲突，不做注入）
-	 * - 幂等实现：状态已正确时不做任何 DOM 变更，避免无限重渲染 / 页面卡死
-	 * - 只做 DOM 展示，绝不写入/修改笔记文件
+	 * Show creation/modification times inside the active note (experimental,
+	 * based on the Obsidian properties panel DOM):
+	 * - above: insert a "Note Times" bar above the properties panel
+	 * - inside: inject two read-only rows directly into the properties panel
+	 * - Only inject in reading mode to avoid conflicts with editor DOM
+	 * - Idempotent: make zero DOM changes when state is already correct to
+	 *   prevent infinite re-renders or page freezes
+	 * - Render DOM display only; never write or modify the note file
 	 */
 	syncInlineDisplay() {
 		const mode = this.settings.inlineDisplay;
 		const view = this.app.workspace.getActiveViewOfType(MarkdownView);
 		const activeContentEl = view && view.contentEl;
 
-		// 视图切换：清理旧视图里残留的注入节点
+		// On view switches, clean injected nodes left in the previous view.
 		if (this.lastInlineRoot && this.lastInlineRoot !== activeContentEl) {
 			this.removeInjected(this.lastInlineRoot);
 			this.lastInlineRoot = null;
@@ -210,10 +217,11 @@ class NoteTimesPlugin extends Plugin {
 		const file = view.file;
 		const contentEl = view.contentEl;
 		const isReading = view.getMode && view.getMode() === "preview";
-		// 明确限定到「当前可见模式」的容器：
-		// 阅读 → .markdown-preview-view 内的 .markdown-preview-sizer；
-		// 编辑/实时预览 → .markdown-source-view 内的 .cm-sizer（行宽容器）。
-		// 先在 contentEl 找；找不到再退到 containerEl（不同版本 DOM 结构不同）。
+		// Limit the search to the currently visible mode container:
+		// reading -> .markdown-preview-sizer inside .markdown-preview-view
+		// editing/live preview -> .cm-sizer inside .markdown-source-view
+		// Search contentEl first, then containerEl because Obsidian versions
+		// may use slightly different DOM structures.
 		const modeSel = isReading
 			? ".markdown-preview-view"
 			: ".markdown-source-view";
@@ -230,19 +238,21 @@ class NoteTimesPlugin extends Plugin {
 					modeRoot.querySelector(".markdown-preview-sizer")) ||
 			  modeRoot
 			: (modeRoot && modeRoot.querySelector(".cm-sizer")) || modeRoot;
-		// 在整个可见模式容器内查找属性块（不局限于 .cm-sizer / .markdown-preview-sizer），
-		// 避免因版本差异导致属性块不在行宽容器内而走错回退、位置不一致。
+		// Search the whole visible mode container for the properties block
+		// (not only the width container), so version differences do not send
+		// us to the wrong fallback or produce inconsistent placement.
 		const propsEl =
 			modeRoot && modeRoot.querySelector(".metadata-container");
 		const times = this.getTimes(file);
 		const createdStr = this.formatTime(times.created);
 		const modifiedStr = this.formatTime(times.modified);
 
-		// 诊断：模式切换时输出实际注入位置，便于排查行宽适配/两视图一致性问题
+		// Diagnostic output when the mode changes, useful for troubleshooting
+		// line-width adaptation and consistency across both views.
 		const diagMode = isReading ? "reading" : "edit";
 		if (this._diagMode !== diagMode) {
 			this._diagMode = diagMode;
-			console.log("[Note Times] 诊断", {
+			console.log("[Note Times] Inline diagnostics", {
 				mode: diagMode,
 				contentEl: contentEl && contentEl.className,
 				containerEl: view.containerEl && view.containerEl.className,
@@ -256,12 +266,13 @@ class NoteTimesPlugin extends Plugin {
 			});
 		}
 
-		/** 尝试把时间栏放在属性块上方；返回是否已放置 */
+		/** Try placing the time bar above the properties block. */
 		const placeBarAboveProps = () => {
-			// 阅读模式：属性块在预览视图顶部（标题下方）；
-			// 实时预览：属性块在 .cm-sizer 中（Obsidian 自己的容器，位于标题之后、
-			// .cm-content 之前）——在它之前插入时间栏即为「标题下方、属性上方」，
-			// 且不会进入 CodeMirror 管理的行渲染 DOM，安全。
+			// Reading mode: properties are near the top of the preview view.
+			// Live preview: properties live in Obsidian's .cm-sizer, after the
+			// title and before .cm-content. Inserting before it places the bar
+			// below the title and above properties, without touching CodeMirror
+			// managed line-rendering DOM.
 			if (propsEl) {
 				this.syncInlineBar(contentEl, propsEl, createdStr, modifiedStr);
 				return true;
@@ -271,8 +282,8 @@ class NoteTimesPlugin extends Plugin {
 
 		if (mode === "above") {
 			if (!placeBarAboveProps()) {
-				// 无属性块：放到笔记视图顶部
-				// 阅读 → markdown-preview-view；编辑 → markdown-source-view
+				// No properties block: put the bar at the top of the note view.
+				// Reading -> markdown-preview-view; editing -> markdown-source-view.
 				if (widthRoot) {
 					this.syncInlineBar(
 						contentEl,
@@ -287,7 +298,8 @@ class NoteTimesPlugin extends Plugin {
 			return;
 		}
 
-		// inside：阅读模式注入到属性面板内；编辑（实时预览）模式退化为属性上方栏
+		// inside: inject into properties in reading mode; in editing/live
+		// preview mode, gracefully fall back to a bar above properties.
 		if (!isReading) {
 			if (placeBarAboveProps()) this.lastInlineRoot = contentEl;
 			return;
@@ -305,7 +317,7 @@ class NoteTimesPlugin extends Plugin {
 		this.lastInlineRoot = contentEl;
 	}
 
-	/** 清理指定容器内的注入元素 */
+	/** Remove injected elements from the given container. */
 	removeInjected(root) {
 		if (!root) return;
 		root
@@ -313,14 +325,15 @@ class NoteTimesPlugin extends Plugin {
 			.forEach((el) => el.remove());
 	}
 
-	/** 幂等同步顶部「笔记时间」栏 */
+	/** Idempotently synchronize the top "Note Times" bar. */
 	syncInlineBar(contentEl, propsEl, createdStr, modifiedStr, fallbackRoot) {
 		const target = propsEl || fallbackRoot;
 		const existing = Array.from(
 			contentEl.querySelectorAll("[data-note-times]")
 		).find((el) => el.dataset.noteTimes === "bar");
 
-		// 已存在、位置正确、内容未变 → 不做任何 DOM 操作
+		// If it already exists, is correctly positioned, and has unchanged
+		// content, perform no DOM operations.
 		if (existing && target) {
 			const correctPos = propsEl
 				? existing.nextElementSibling === propsEl
@@ -343,15 +356,15 @@ class NoteTimesPlugin extends Plugin {
 		el.dataset.modified = modifiedStr;
 		el.createSpan({
 			cls: "note-times-inline-item",
-			text: `创建 ${createdStr}`,
+			text: `Created ${createdStr}`,
 		});
 		el.createSpan({
 			cls: "note-times-inline-item",
-			text: `编辑 ${modifiedStr}`,
+			text: `Modified ${modifiedStr}`,
 		});
 		el.setAttr(
 			"title",
-			`创建时间：${createdStr}\n编辑时间：${modifiedStr}`
+			`Created: ${createdStr}\nModified: ${modifiedStr}`
 		);
 
 		if (propsEl) {
@@ -361,14 +374,14 @@ class NoteTimesPlugin extends Plugin {
 		}
 	}
 
-	/** 幂等同步属性面板内的只读属性行 */
+	/** Idempotently synchronize read-only rows in the properties panel. */
 	syncInlineRows(list, createdStr, modifiedStr, mtimeStr) {
 		const rows = Array.from(
 			list.querySelectorAll("[data-note-times]")
 		).filter((el) => el.dataset.noteTimes === "row");
 		const expected = [
-			["创建时间", createdStr],
-			["编辑时间", modifiedStr],
+			["Created", createdStr],
+			["Modified", modifiedStr],
 		];
 		if (this.settings.showMtimeRow) {
 			expected.push(["mtime", mtimeStr]);
@@ -401,7 +414,7 @@ class NoteTimesPlugin extends Plugin {
 		});
 	}
 
-	/** 刷新已打开的时间面板 */
+	/** Refresh all currently open time panels. */
 	refreshPanel() {
 		this.app.workspace
 			.getLeavesOfType(VIEW_TYPE_NOTE_TIMES)
@@ -409,7 +422,7 @@ class NoteTimesPlugin extends Plugin {
 				if (leaf.view && leaf.view.update) leaf.view.update();
 			});
 	}
-	/** 在右侧边栏打开（或聚焦）「笔记时间」面板 */
+	/** Open or focus the "Note Times" panel in the right sidebar. */
 	async activateView() {
 		const { workspace } = this.app;
 		const existing = workspace.getLeavesOfType(VIEW_TYPE_NOTE_TIMES)[0];
@@ -434,8 +447,8 @@ class NoteTimesPlugin extends Plugin {
 	}
 
 	/**
-	 * 获取笔记的创建时间与编辑时间。
-	 * 优先读取 Frontmatter，其次回退到文件系统 stat。
+	 * Get the note's creation and modification times. Prefer frontmatter
+	 * values, then fall back to file-system stat values.
 	 */
 	getTimes(file) {
 		const times = { created: null, modified: null, source: "stat" };
@@ -459,7 +472,8 @@ class NoteTimesPlugin extends Plugin {
 			}
 		}
 
-		// 缺失的部分用文件系统时间补齐（ctime=创建时间，mtime=编辑时间）
+		// Fill missing values from file-system stat
+		// (ctime = creation time, mtime = modification time).
 		const stat = file.stat;
 		if (stat) {
 			if (!times.created) times.created = new Date(stat.ctime);
@@ -475,7 +489,7 @@ class NoteTimesPlugin extends Plugin {
 	}
 
 	buildStatusText(file) {
-		if (!file) return "未打开笔记";
+		if (!file) return "No note open";
 		const { created, modified } = this.getTimes(file);
 		return this.settings.statusBarTemplate
 			.replace("{{created}}", this.formatTime(created))
@@ -494,15 +508,15 @@ class NoteTimesPlugin extends Plugin {
 		this.statusBarEl.setText(text);
 		this.statusBarEl.setAttr(
 			"title",
-			file ? "点击复制当前笔记的创建/编辑时间" : ""
+			file ? "Click to copy this note's creation/modification time" : ""
 		);
 	}
 
-	/** 将创建/编辑时间写入当前笔记的 Frontmatter */
+	/** Write creation/modification time to the active note's frontmatter. */
 	async writeTimesToFrontmatter() {
 		const file = this.getActiveFile();
 		if (!file) {
-			new Notice("未打开任何笔记");
+			new Notice("No note is open");
 			return;
 		}
 
@@ -514,7 +528,7 @@ class NoteTimesPlugin extends Plugin {
 		const hasFrontmatter = !!(cache && cache.frontmatter);
 
 		if (!hasFrontmatter) {
-			// 没有 Frontmatter：在文件头部手动添加
+			// No frontmatter: add it manually at the top of the file.
 			const content = await this.app.vault.read(file);
 			const frontmatter =
 				`---\n` +
@@ -523,7 +537,7 @@ class NoteTimesPlugin extends Plugin {
 				`---\n\n`;
 			await this.app.vault.modify(file, frontmatter + content);
 		} else {
-			// 已有 Frontmatter：保留其余字段，仅更新这两个键
+			// Existing frontmatter: preserve other fields and update these keys only.
 			await this.app.fileManager.processFrontMatter(file, (fm) => {
 				fm[this.settings.frontmatterCreatedKey] = createdStr;
 				fm[this.settings.frontmatterModifiedKey] = modifiedStr;
@@ -531,35 +545,36 @@ class NoteTimesPlugin extends Plugin {
 		}
 
 		new Notice(
-			`已写入 Frontmatter：创建 ${createdStr} · 编辑 ${modifiedStr}`
+			`Frontmatter written: Created ${createdStr} · Modified ${modifiedStr}`
 		);
 		this.updateStatusBar();
 	}
 
-	/** 复制当前笔记的创建/编辑时间到剪贴板 */
+	/** Copy the active note's creation/modification time to the clipboard. */
 	async copyTimes() {
 		const file = this.getActiveFile();
 		if (!file) {
-			new Notice("未打开任何笔记");
+			new Notice("No note is open");
 			return;
 		}
 		const { created, modified } = this.getTimes(file);
 		const text =
-			`笔记：${file.basename}\n` +
-			`创建时间：${this.formatTime(created)}\n` +
-			`编辑时间：${this.formatTime(modified)}`;
+			`Note: ${file.basename}\n` +
+			`Created: ${this.formatTime(created)}\n` +
+			`Modified: ${this.formatTime(modified)}`;
 		await navigator.clipboard.writeText(text);
-		new Notice("笔记时间已复制到剪贴板");
+		new Notice("Note times copied to clipboard");
 	}
 }
 
 /**
- * 编辑视图顶部时间栏的 CodeMirror 装饰组件（只读展示，不写文件）。
+	 * Decorative component for the top time bar in the editing view
+	 * (read-only display, never writes to the file).
  */
 /**
- * 右侧边栏「笔记时间」面板：
- * 以类似属性面板的键值对样式展示当前笔记的创建/编辑时间，
- * 只读展示，不写入、不修改笔记内容。
+	 * The "Note Times" right sidebar panel displays the active note's
+	 * creation/modification times as key/value rows, similar to the Obsidian
+	 * properties panel. It is read-only and never modifies note content.
  */
 class NoteTimesView extends ItemView {
 	constructor(leaf, plugin) {
@@ -572,7 +587,7 @@ class NoteTimesView extends ItemView {
 	}
 
 	getDisplayText() {
-		return "笔记时间";
+		return "Note Times";
 	}
 
 	getIcon() {
@@ -583,7 +598,7 @@ class NoteTimesView extends ItemView {
 		this.contentEl.addClass("note-times-panel");
 		this.update();
 
-		// 活动笔记切换 / 文件变化 / Frontmatter 变化时刷新
+		// Refresh on active note, file, or frontmatter changes.
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", () => this.update())
 		);
@@ -606,43 +621,43 @@ class NoteTimesView extends ItemView {
 		this.contentEl.empty();
 	}
 
-	/** 重新渲染面板内容 */
+	/** Re-render panel content. */
 	update() {
 		const { contentEl } = this;
 		contentEl.empty();
 
 		contentEl.createEl("div", {
 			cls: "note-times-panel-title",
-			text: "笔记时间",
+			text: "Note Times",
 		});
 
 		const file = this.plugin.getActiveFile();
 		if (!file) {
 			contentEl.createEl("div", {
 				cls: "note-times-empty",
-				text: "未打开笔记",
+				text: "No note open",
 			});
 			return;
 		}
 
 		const times = this.plugin.getTimes(file);
 		this.addRow(
-			"创建时间",
+			"Created",
 			this.plugin.formatTime(times.created),
 			"clock"
 		);
 		this.addRow(
-			"编辑时间",
+			"Modified",
 			this.plugin.formatTime(times.modified),
 			"pencil"
 		);
 		this.addRow(
-			"时间来源",
-			times.source === "frontmatter" ? "Frontmatter" : "文件系统",
+			"Time source",
+			times.source === "frontmatter" ? "Frontmatter" : "File system",
 			"database"
 		);
-		this.addRow("文件名", file.basename, "file");
-		this.addRow("路径", file.path, "folder");
+		this.addRow("File name", file.basename, "file");
+		this.addRow("Path", file.path, "folder");
 	}
 
 	addRow(key, value, icon) {
@@ -670,11 +685,13 @@ class NoteTimesSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 
-		containerEl.createEl("h2", { text: "笔记时间（Note Times）设置" });
+		containerEl.createEl("h2", { text: "Note Times Settings" });
 
 		new Setting(containerEl)
-			.setName("状态栏显示")
-			.setDesc("在底部状态栏显示当前笔记的创建时间与编辑时间")
+			.setName("Show in status bar")
+			.setDesc(
+				"Show the active note's creation and modification times in the bottom status bar"
+			)
 			.addToggle((toggle) =>
 				toggle
 					.setValue(this.plugin.settings.showInStatusBar)
@@ -685,9 +702,9 @@ class NoteTimesSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("启动时自动打开笔记时间面板")
+			.setName("Automatically open panel at startup")
 			.setDesc(
-				"Obsidian 启动后在右侧边栏自动打开「笔记时间」面板（只读展示，不修改笔记内容）"
+				"Automatically open the read-only Note Times panel in the right sidebar after Obsidian starts. It never modifies note content."
 			)
 			.addToggle((toggle) =>
 				toggle
@@ -706,15 +723,15 @@ class NoteTimesSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("在笔记内展示时间")
+			.setName("Show time inside note")
 			.setDesc(
-				"阅读与编辑视图（实时预览/源码）均把时间栏显示在标题下方、属性上方；「注入属性面板」仅在阅读模式把时间作为只读行插入属性面板。均为只读展示、不修改笔记文件；依赖 Obsidian 内部 DOM，升级可能失效"
+				"Show a time bar below the title and above properties in both reading and editing views (live preview/source). 'Inject properties panel' inserts read-only rows into the properties panel only in reading mode. Both modes are read-only and never modify the note file. They rely on internal Obsidian DOM and may stop working after upgrades."
 			)
 			.addDropdown((dropdown) =>
 				dropdown
-					.addOption("off", "关闭")
-					.addOption("above", "属性上方新栏（推荐）")
-					.addOption("inside", "注入属性面板（实验性）")
+					.addOption("off", "Off")
+					.addOption("above", "Bar above properties (recommended)")
+					.addOption("inside", "Inject properties panel (experimental)")
 					.setValue(this.plugin.settings.inlineDisplay)
 					.onChange(async (value) => {
 						this.plugin.settings.inlineDisplay = value;
@@ -723,9 +740,9 @@ class NoteTimesSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("属性面板显示 mtime 行")
+			.setName("Show mtime row in properties panel")
 			.setDesc(
-				"使用「注入属性面板」模式时，在属性面板中额外显示一行 mtime（文件系统修改时间，不依赖 frontmatter 字段）"
+				"With 'Inject properties panel' mode, additionally show an mtime row (file-system modification time, independent of frontmatter fields)."
 			)
 			.addToggle((toggle) =>
 				toggle
@@ -737,13 +754,13 @@ class NoteTimesSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("状态栏模板")
+			.setName("Status bar template")
 			.setDesc(
-				"使用 {{created}} 与 {{modified}} 占位符，例如：创建 {{created}} · 编辑 {{modified}}"
+				"Use {{created}} and {{modified}} placeholders, for example: Created {{created}} · Modified {{modified}}"
 			)
 			.addText((text) =>
 				text
-					.setPlaceholder("创建 {{created}} · 编辑 {{modified}}")
+					.setPlaceholder("Created {{created}} · Modified {{modified}}")
 					.setValue(this.plugin.settings.statusBarTemplate)
 					.onChange(async (value) => {
 						this.plugin.settings.statusBarTemplate =
@@ -753,8 +770,8 @@ class NoteTimesSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("日期格式")
-			.setDesc("使用 Moment.js 日期格式，例如 YYYY-MM-DD HH:mm")
+			.setName("Date format")
+			.setDesc("Use a Moment.js date format, for example YYYY-MM-DD HH:mm")
 			.addText((text) =>
 				text
 					.setPlaceholder("YYYY-MM-DD HH:mm")
@@ -767,9 +784,9 @@ class NoteTimesSettingTab extends PluginSettingTab {
 			);
 
 		new Setting(containerEl)
-			.setName("优先使用 Frontmatter")
+			.setName("Prefer frontmatter")
 			.setDesc(
-				"若笔记 Frontmatter 含 created / modified 字段则优先使用，否则回退到文件系统时间"
+				"Prefer created / modified frontmatter fields when present; otherwise fall back to file-system times."
 			)
 			.addToggle((toggle) =>
 				toggle

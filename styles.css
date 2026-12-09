@@ -1,4 +1,4 @@
-/* Note Times（笔记时间）样式 */
+/* Note Times styles */
 
 .note-times-statusbar {
 	color: var(--text-muted);
@@ -12,7 +12,7 @@
 	color: var(--text-normal);
 }
 
-/* ── 右侧边栏「笔记时间」面板 ── */
+/* ── Note Times right sidebar panel ── */
 
 .note-times-panel {
 	padding: 8px;
@@ -67,7 +67,7 @@
 	padding: 8px;
 }
 
-/* ── 笔记内展示（属性上方新栏 / 注入属性面板）── */
+/* ── Inline note display (bar above properties / injected panel) ── */
 
 .note-times-inline {
 	display: flex;
@@ -83,10 +83,12 @@
 	border-radius: var(--radius-m);
 }
 
-/* 时间栏跟随「限制行宽」（Readable line length）：与正文保持同一最大宽度并居中；
-   关闭该设置时（无 is-readable-line-width）自动恢复全宽。
-   加与属性块（.metadata-container）相同的 translateX 微调，保证编辑/阅读两视图
-   时间栏与属性/正文的水平位置一致。 */
+/* The time bar follows "Readable line length": it shares the body's maximum
+   width and is centered. When that setting is off (no
+   is-readable-line-width), it automatically returns to full width.
+   Apply the same translateX adjustment as the properties block
+   (.metadata-container), so horizontal alignment stays consistent across
+   editing and reading views. */
 .markdown-source-view.mod-cm6.is-readable-line-width .note-times-inline,
 .markdown-preview-view.is-readable-line-width .note-times-inline {
 	width: 100%;
@@ -128,7 +130,7 @@
 	text-align: right;
 }
 
-/* ── 编辑视图（实时预览/源码）顶部时间栏 ── */
+/* ── Top time bar in the editing view (live preview/source) ── */
 
 .note-times-editor-widget {
 	display: flex;
