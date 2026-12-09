@@ -1,7 +1,7 @@
 {
 	"id": "note-times",
 	"name": "Note Times",
-	"version": "1.3.14",
+	"version": "1.0.1",
 	"minAppVersion": "1.0.0",
 	"description": "Show the active note's creation and modification times inline, in the right sidebar, and in the status bar. Read-only display with commands to write times to frontmatter or copy them to the clipboard.",
 	"author": "Ultimate",
