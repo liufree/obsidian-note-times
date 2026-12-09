@@ -3,7 +3,7 @@
 	"name": "Note Times",
 	"version": "1.3.14",
 	"minAppVersion": "1.0.0",
-	"description": "Show the active note's creation and modification times inline (above properties, in the properties panel, or at the top of the editing view), in the right sidebar, and in the status bar. Read-only display with a one-click command to write times to frontmatter.",
+	"description": "Show the active note's creation and modification times inline, in the right sidebar, and in the status bar. Read-only display with commands to write times to frontmatter or copy them to the clipboard.",
 	"author": "Ultimate",
 	"isDesktopOnly": false
 }
